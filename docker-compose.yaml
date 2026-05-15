@@ -1,0 +1,39 @@
+version: '3.9'
+
+services:
+
+  producer-db:
+    image: postgres:15
+    container_name: producer-db
+
+    environment:
+      POSTGRES_USER: admin
+      POSTGRES_PASSWORD: admin
+      POSTGRES_DB: producer
+
+    ports:
+      - "5433:5432"
+
+    volumes:
+      - producer-data:/var/lib/postgresql/data
+      - ./init/producer_init.sql:/docker-entrypoint-initdb.d/init.sql
+
+  consumer-db:
+    image: postgres:15
+    container_name: consumer-db
+
+    environment:
+      POSTGRES_USER: admin
+      POSTGRES_PASSWORD: admin
+      POSTGRES_DB: consumer
+
+    ports:
+      - "5434:5432"
+
+    volumes:
+      - consumer-data:/var/lib/postgresql/data
+      - ./init/consumer_init.sql:/docker-entrypoint-initdb.d/init.sql
+
+volumes:
+  producer-data:
+  consumer-data:
