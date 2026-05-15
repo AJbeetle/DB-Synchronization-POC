@@ -26,31 +26,46 @@ The current implementation performs:
 ## High Level Architecture
 
 ```
-┌────────────────────┐
-│    Producer DB     │
-│    PostgreSQL      │
-└─────────┬──────────┘
-          │
-          │ SQL Query
-          ▼
-┌────────────────────┐
-│  Python Sync Engine│
-│     (sync.py)      │
-└─────────┬──────────┘
-          │
-  ┌───────┴──────────────┐
-  │                      │
-  ▼                      ▼
-┌─────────────┐   ┌──────────────┐
-│  Pandas DF  │   │ CSV Snapshot │
-└──────┬──────┘   └──────┬───────┘
-       │                 │
-       └────────────┬────┘
-                    ▼
-          ┌──────────────────┐
-          │   Consumer DB    │
-          │   PostgreSQL     │
-          └──────────────────┘
+┌──────────────────────────────────────────────────────────────┐
+│                        Docker Network                        │
+│                                                              │
+│   ┌────────────────────┐       ┌────────────────────────┐   │
+│   │    Producer DB     │       │      Consumer DB       │   │
+│   │   (PostgreSQL)     │       │     (PostgreSQL)       │   │
+│   │    [container]     │       │      [container]       │   │
+│   └─────────┬──────────┘       └───────────▲────────────┘   │
+│             │                              │                 │
+│             │                              │                 │
+│   ┌─────────▼──────────────────────────────┴────────────┐   │
+│   │              Python Sync Engine (sync.py)           │   │
+│   │                                                     │   │
+│   │  1. Read last_sync.txt ──► get last checkpoint      │   │
+│   │            │                                        │   │
+│   │            ▼                                        │   │
+│   │  2. Poll Producer DB every 10s                      │   │
+│   │     SELECT * FROM users                             │   │
+│   │     WHERE updated_at > checkpoint                   │   │
+│   │            │                                        │   │
+│   │            ▼                                        │   │
+│   │  3. New rows found?                                 │   │
+│   │     ├── NO  ──► wait 10s, poll again                │   │
+│   │     └── YES ──► continue                            │   │
+│   │            │                                        │   │
+│   │            ▼                                        │   │
+│   │  4. Load into Pandas DataFrame                      │   │
+│   │            │                                        │   │
+│   │            ▼                                        │   │
+│   │  5. Export to CSV (csv_data/latest_export.csv)      │   │
+│   │            │                                        │   │
+│   │            ▼                                        │   │
+│   │  6. UPSERT rows into Consumer DB                    │   │
+│   │            │                                        │   │
+│   │            ▼                                        │   │
+│   │  7. Save new timestamp ──► last_sync.txt            │   │
+│   │                                                     │   │
+│   └─────────────────────────────────────────────────────┘   │
+│                                                              │
+└──────────────────────────────────────────────────────────────┘
 ```
 
 ---
